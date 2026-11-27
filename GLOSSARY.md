@@ -33,3 +33,19 @@ _Avoid_: auto-decision, action
 **Inference**:
 One logged call to an AI model or classifier (e.g. an intent label, a risk score, a reply check), kept as evidence and evaluation data.
 _Avoid_: decision, AI decision
+
+**Decision Engine**:
+One decision domain (replenishment, COD policy, ad budget, ...) that turns a Merchant's data into Recommendations by predicting, then optimising or applying a cost rule.
+_Avoid_: agent, solver (the solver is one part of it)
+
+**Policy**:
+An Owner-set value that governs routine operations (e.g. the COD confirmation threshold), versioned per Merchant.
+_Avoid_: rule, setting, config
+
+**Chat Insight**:
+A structured fact taken from a conversation, such as demand for an out-of-stock variant or a price objection.
+_Avoid_: signal, chat analytics
+
+**Purchase Order**:
+A restock order to a supplier, created only when the Owner approves a replenishment Recommendation.
+_Avoid_: reorder, PO request
