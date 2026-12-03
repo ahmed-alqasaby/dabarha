@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · Reply path: Laya decides, LLM only rewords</title>
+<style>
+  :root { --accent:#0b6b4f; --bg:#fafaf8; --fg:#1d1d1b; --muted:#6b6b66; --line:#e3e2dc; --card:#fff; --bad:#b3261e; --good:#0b6b4f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif; color:var(--fg); background:var(--bg); }
+  header { padding:24px 32px 8px; }
+  h1 { margin:0 0 6px; font-size:22px; }
+  h2 { font-size:15px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .q { max-width:1100px; color:var(--muted); margin:0; }
+  .proto { display:inline-block; font-size:11px; font-weight:700; color:#fff; background:var(--bad); padding:2px 8px; border-radius:4px; margin-bottom:8px; }
+  main { display:grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap:16px; padding:16px 32px 32px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .full { grid-column:1 / -1; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .tab { border:1px solid var(--line); background:#fff; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:13px; }
+  .tab.on { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .steps { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  button.step, button.act { border:1px solid var(--accent); background:#fff; color:var(--accent); padding:6px 10px; border-radius:6px; cursor:pointer; font-size:13px; text-align:start; }
+  button.step:disabled { border-color:var(--line); color:var(--muted); cursor:default; }
+  button.step.done { background:var(--accent); color:#fff; }
+  button.act:hover, button.step:not(:disabled):not(.done):hover { background:#eef6f2; }
+  .chat { display:flex; flex-direction:column; gap:10px; max-height:640px; overflow:auto; }
+  .msg { max-width:88%; padding:8px 12px; border-radius:10px; direction:rtl; text-align:right; white-space:pre-wrap; }
+  .in { align-self:flex-start; background:#f1f0ea; }
+  .out { align-self:flex-end; background:#e6f2ec; }
+  .sys { align-self:center; font-size:12px; color:var(--muted); direction:ltr; text-align:center; }
+  .who { font-size:11px; color:var(--muted); direction:ltr; text-align:left; margin-bottom:2px; }
+  details { direction:ltr; text-align:left; font-size:12px; margin-top:6px; color:var(--muted); }
+  details pre { white-space:pre-wrap; direction:rtl; text-align:right; margin:4px 0; color:var(--fg); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { border-top:1px solid var(--line); padding:6px 4px; vertical-align:top; }
+  .badge { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:10px; border:1px solid currentColor; white-space:nowrap; }
+  .b-Laya { color:#5b3fa8; } .b-Search { color:#7a5a00; } .b-Database { color:#0b6b4f; } .b-Extractor { color:#9a4d00; }
+  .b-Validation { color:#0b6b4f; } .b-Layer2 { color:#245c9e; } .b-Layer3 { color:#245c9e; } .b-LLM { color:#b3261e; }
+  .b-Courier { color:#555; } .b-Order { color:#0b6b4f; } .b-Button { color:#555; } .b-Check { color:#b3261e; }
+  .ar { direction:rtl; unicode-bidi:plaintext; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0; font-size:13px; }
+  dt { color:var(--muted); } dd { margin:0; }
+  .changed { background:#fff6d6; }
+  .ok { color:var(--good); } .bad { color:var(--bad); }
+  .group { margin:8px 0; } .group b { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; }
+  .note { font-size:12px; color:var(--muted); }
+  select { font:inherit; padding:3px 6px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="proto">PROTOTYPE · throwaway · not production code</span>
+  <h1>Reply path: Laya and code decide every step, the LLM only rewords</h1>
+  <p class="q"><b>Question this answers:</b> can a Shopper go from "do you have X?" to a paid COD delivery when <b>Laya picks the path from closed lists only</b> (intent, frustration, size, whether she asked for a person), the <b>search + reranker</b> picks the product from the catalog shortlist, an <b>extractor</b> reads everything open-ended exactly as she wrote it (colour, name, phone, address), the <b>database supplies every fact</b>, and the <b>LLM only rewords</b> replies with values passed in as variables? Watch the <b>"Who decided"</b> column: the LLM never appears there except for wording.
+  Laya, extractor and LLM outputs are <b>simulated</b> (what a fine-tuned model would return); the catalog, stock and rules are the real demo seed and spec rules.</p>
+</header>
+<main>
+  <section class="card full">
+    <h2>Guided walkthroughs</h2>
+    <div class="tabs" id="tabs"></div>
+    <div id="scenario"></div>
+  </section>
+
+  <section class="card">
+    <h2>Conversation</h2>
+    <div class="chat" id="chat"></div>
+  </section>
+
+  <section class="card">
+    <h2>Who decided what (last turn)</h2>
+    <table id="trace"></table>
+  </section>
+
+  <section class="card">
+    <h2>State</h2>
+    <div id="state"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Free play</h2>
+    <div class="row" style="align-items:center;gap:14px">
+      <label>Shopper <select id="shopperSel"><option value="new">New Shopper</option><option value="returning">Returning Shopper (سارة)</option></select></label>
+      <label>Extractor <select id="extractorSel"><option value="llm">LLM structured output</option><option value="nuextract">NuExtract (1.5-tiny or 3)</option></select></label>
+      <button class="act" id="resetBtn">Reset conversation</button>
+    </div>
+    <div id="free"></div>
+  </section>
+</main>
+
+<!-- ===== Portable logic module: pure, no DOM. Lift into the conversations module if approved. ===== -->
+<script>
+const Flow = (() => {
+  const PRODUCTS = {
+    'NF-DRS-01': { name: 'فستان ميدي كتان', popularity: 0.9 },
+    'NF-ABY-02': { name: 'عباية كريب', popularity: 0.7 },
+    'NF-BLZ-03': { name: 'بلوزة شيفون', popularity: 0.6 },
+    'NF-JNS-04': { name: 'بنطلون جينز واسع', popularity: 0.5 },
+    'NF-HJB-05': { name: 'طرحة شيفون', popularity: 0.8 },
+    'NF-SKR-06': { name: 'جيبة بليسيه ميدي', popularity: 0.4 },
+  };
+  const VARIANTS = [
+    ['NF-DRS-01-S-BLK','NF-DRS-01','S','أسود','dark',650,4], ['NF-DRS-01-M-BLK','NF-DRS-01','M','أسود','dark',650,6],
+    ['NF-DRS-01-L-BLK','NF-DRS-01','L','أسود','dark',650,0], ['NF-DRS-01-M-BEG','NF-DRS-01','M','بيج','neutral',650,3],
+    ['NF-ABY-02-54-BLK','NF-ABY-02','54','أسود','dark',900,5], ['NF-ABY-02-56-BLK','NF-ABY-02','56','أسود','dark',900,2],
+    ['NF-ABY-02-56-NVY','NF-ABY-02','56','كحلي','dark',900,3], ['NF-BLZ-03-M-WHT','NF-BLZ-03','M','أبيض','light',350,8],
+    ['NF-BLZ-03-L-PNK','NF-BLZ-03','L','بمبي','pastel',350,5], ['NF-JNS-04-30-BLU','NF-JNS-04','30','أزرق','blue',550,7],
+    ['NF-JNS-04-32-BLU','NF-JNS-04','32','أزرق','blue',550,1], ['NF-HJB-05-1-BEG','NF-HJB-05','one size','بيج','neutral',120,20],
+    ['NF-SKR-06-S-BLK','NF-SKR-06','S','أسود','dark',480,4], ['NF-SKR-06-M-OLV','NF-SKR-06','M','زيتي','green',480,0],
+  ].map(([sku, product, size, color, group, price, stock]) => ({ sku, product, size, color, group, price, stock }));
+  const GOVERNORATES = ['القاهرة','الجيزة','الإسكندرية','الدقهلية','الشرقية','القليوبية','كفر الشيخ','الغربية','المنوفية','البحيرة','الإسماعيلية','بورسعيد','السويس','دمياط','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح','شمال سيناء','جنوب سيناء'];
+  // A few rows of the Egypt administrative-divisions list: city/district -> governorate.
+  const CITY_TO_GOV = { 'المنصورة':'الدقهلية', 'المنصوره':'الدقهلية', 'الدقي':'الجيزة', 'مدينة نصر':'القاهرة', 'طنطا':'الغربية' };
+  const FEE = { 'القاهرة': 50, 'الجيزة': 50, 'الإسكندرية': 60 }; // Merchant Policy, example values
+  const DEFAULT_FEE = 70;
+  const ABSTAIN_BELOW = 0.6;      // per-question threshold, fitted on real labels in production
+  const OFFER = { monthlyBudget: 2000, cap: 100, effect: 0.15, minRatio: 1.0 }; // Policies + rule constants (ADR-0004)
+
+  const SHOPPERS = {
+    new: { label: 'New Shopper', name: null, orders: 0, spend: 0, prefSizes: [], prefGroups: [], refusals: 0, daysSinceLastOrder: null, avgGapDays: null, saved: null },
+    returning: { label: 'Returning Shopper', name: 'سارة', orders: 4, spend: 3100, prefSizes: ['M'], prefGroups: ['dark'], refusals: 0, daysSinceLastOrder: 75, avgGapDays: 40,
+      saved: { name: 'سارة محمود', phone: '01098765432', governorate: 'الدقهلية', address: 'المنصورة، شارع الجمهورية، عمارة ٥' } },
+  };
+
+  const egp = n => `${n} جنيه`;
+  const variantLabel = v => `${PRODUCTS[v.product].name} ${v.color} مقاس ${v.size}`;
+  const toLatinDigits = s => s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  const clone = x => JSON.parse(JSON.stringify(x));
+
+  // ---------- reply templates: plain text (always valid) + the LLM's rewording (simulated) ----------
+  const T = {
+    avail_yes: { plain: '{item} متاح، سعره {price}. تحبي أحجزهولك؟', llm: '{hi} أيوه موجود 😍 {item} سعره {price}، أحجزهولك؟' },
+    avail_no: { plain: 'للأسف {item} خلص. المتاح من نفس الموديل: {alts}.', llm: 'للأسف{call} {item} خلص 💔 بس عندنا من نفس الموديل: {alts}. يعجبك حاجة فيهم؟' },
+    suggestions: { plain: 'عندنا: {suggestions}. تحبي تشوفي أنهي؟', llm: '{hi} اخترتلك حاجات على ذوقك ✨ {suggestions}. أنهي فيهم شدك؟' },
+    colours: { plain: 'الألوان المتاحة من {product}: {colours}.', llm: '{hi} {product} موجود بالألوان دي: {colours}. تحبي أنهي لون؟' },
+    ask_details: { plain: 'تمام، ضفته لطلبك. ابعتيلي الاسم ورقم الموبايل والمحافظة والعنوان بالتفصيل.', llm: '{hi} حلو أوي! ابعتيلي اسمك ورقمك والمحافظة والعنوان بالتفصيل عشان نشحنهولك 🚚' },
+    ask_missing: { plain: 'محتاجة أتأكد من: {missing}. ممكن تبعتيه تاني؟', llm: 'معلش{call}، {missing} مش مظبوط، ممكن تبعتيه تاني؟' },
+    summary: { plain: 'ملخص طلبك: {items}. الشحن لـ{governorate}: {fee}. الإجمالي {total} كاش عند الاستلام، على عنوان: {address}. أأكد الطلب؟',
+               llm: '{hi} طلبك: {items}، والشحن لـ{governorate} {fee}، يبقى الإجمالي {total} كاش عند الاستلام. هيوصل على: {address}. أأكدهولك؟ ✨' },
+    confirmed: { plain: 'طلبك اتأكد ✅ رقمه {order_no}. هنبلغك أول ما يتشحن.', llm: '{hi} اتأكد خلاص ✅ رقم طلبك {order_no}، وأول ما يتشحن هقولك.' },
+    status: { plain: 'طلبك {order_no} حالته: {status}.', llm: '{hi} طلبك {order_no} دلوقتي {status}.' },
+    no_order: { plain: 'مش لاقية طلب مفتوح باسمك. تحبي تطلبي حاجة؟', llm: '{hi} مفيش طلب مفتوح عندي باسمك، تحبي أساعدك تختاري حاجة؟' },
+    clarify: { plain: 'مش متأكدة إني فهمتك صح، تحبي:', llm: 'معلش{call}، مش متأكدة إني فهمتك، تحبي:' },
+    handoff: { plain: 'حقك علينا، حد من الفريق هيكلمك حالاً.', llm: 'حقك علينا{call} والله، حد من الفريق هيكلمك حالاً.' },
+    handoff_offer: { plain: 'حقك علينا، حد من الفريق هيكلمك حالاً، وحجزنالك خصم {offer} على طلبك الجاي.', llm: 'حقك علينا{call} والله 🙏 حد من الفريق هيكلمك حالاً، وحجزنالك خصم {offer} على طلبك الجاي.' },
+    shipped: { plain: 'طلبك {order_no} اتشحن مع بوسطة 🚚', llm: '{hi} طلبك {order_no} خرج مع بوسطة 🚚 جهزي نفسك!' },
+    no_answer: { plain: 'المندوب حاول يوصلك ومعرفش. تحبي نحدد ميعاد تاني؟', llm: 'المندوب كلمك{call} ومعرفش يوصلك 😅 نحددله ميعاد تاني؟' },
+    delivered: { plain: 'طلبك وصل، شكراً إنك اشتريتي مننا 💛', llm: 'طلبك وصل بالسلامة{call} 💛 شكراً إنك اشتريتي مننا!' },
+  };
+  const STATUS_AR = { confirmed: 'متأكد ومستني الشحن', shipped: 'مع المندوب في الطريق', delivered: 'اتسلم', refused: 'اترفض', returned: 'رجع' };
+
+  const fill = (text, slots) => text.replace(/\{(\w+)\}/g, (_, k) => slots[k] ?? `{${k}}`);
+  const DIGITS = /[0-9٠-٩]/;
+
+  // The reply check: every slot the template uses must survive, and no digit may appear outside the slots.
+  function replyCheck(llmDraft, plainTemplate, slots) {
+    const needed = [...plainTemplate.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+    const missing = needed.filter(k => !llmDraft.includes(`{${k}}`));
+    const outside = llmDraft.replace(/\{\w+\}/g, '');
+    const strayDigits = DIGITS.test(outside);
+    if (missing.length) return { ok: false, why: `LLM dropped slot(s): ${missing.join(', ')}` };
+    if (strayDigits) return { ok: false, why: `LLM wrote a number outside the locked slots: "${outside.match(/[^ ]*[0-9٠-٩][^ ]*/)[0]}"` };
+    return { ok: true, why: 'All slots kept; no numbers outside slots' };
+  }
+
+  function respond(s, id, slots, opts = {}) {
+    const t = T[id];
+    const hi = s.shopper.name ? `تمام يا ${s.shopper.name}،` : 'تمام يا قمر،';
+    const call = s.shopper.name ? ` يا ${s.shopper.name}` : '';
+    let draft = t.llm.replace('{hi}', hi).replace('{call}', call);
+    if (opts.llmSlip) draft += ' وكمان عليه خصم 10% النهارده بس!';
+    const check = replyCheck(draft, t.plain, slots);
+    const sent = check.ok ? fill(draft, slots) : fill(t.plain, slots);
+    s.chat.push({ from: 'daberha', text: sent, quick: opts.quick || null,
+      build: { template: t.plain, slots, llmDraft: draft, check, usedLLM: check.ok } });
+    trace(s, 'LLM', `Reworded template "${id}" (it saw ⟦slots⟧, never the prices)`);
+    trace(s, 'Check', check.ok ? `Reply check passed: ${check.why}` : `Reply check BLOCKED: ${check.why} → sent the plain template instead`);
+  }
+
+  function trace(s, who, what) { s.trace.push({ who, what }); }
+
+  function initialState(shopperKey = 'new', extractor = 'llm') {
+    return {
+      shopperKey, extractor,
+      shopper: clone(SHOPPERS[shopperKey]),
+      stage: 'new', stock: Object.fromEntries(VARIANTS.map(v => [v.sku, v.stock])),
+      product: null, selected: null, alternatives: [], suggestions: [],
+      cart: [], details: { name: null, phone: null, governorate: null, address: null }, validation: {},
+      order: null, handoff: null, insights: [], offers: { spent: 0, given: [] }, clarifyAsked: false,
+      chat: [], trace: [], turn: 0, changed: [],
+    };
+  }
+
+  // ----- catalog helpers (database + search) -----
+  const inStock = (s, v) => s.stock[v.sku] > 0;
+  const find = (s, product, size, color) => VARIANTS.find(v => v.product === product && (!size || v.size === size) && (!color || v.color === color));
+  const norm = w => w.trim().toLowerCase().replace(/^ال/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  // The Merchant's colour list: how Shoppers write a colour -> the catalog colour. Grows from unmatched words.
+  const COLOUR_WORDS = { 'اسود': 'أسود', 'سودا': 'أسود', 'سوده': 'أسود', 'black': 'أسود', 'بيج': 'بيج', 'بيچ': 'بيج', 'beige': 'بيج',
+    'كحلي': 'كحلي', 'نيفي': 'كحلي', 'navy': 'كحلي', 'ابيض': 'أبيض', 'بيضا': 'أبيض', 'اوف وايت': 'أبيض', 'white': 'أبيض',
+    'بمبي': 'بمبي', 'روز': 'بمبي', 'pink': 'بمبي', 'ازرق': 'أزرق', 'blue': 'أزرق', 'زيتي': 'زيتي', 'olive': 'زيتي' };
+  const extractorName = s => s.extractor === 'llm' ? 'LLM structured output' : 'NuExtract';
+  // Colour: the extractor copies the Shopper's own words; code maps them onto the catalog, or keeps them as unmet demand.
+  function resolveColour(s, m) {
+    const words = m.extract?.[s.extractor]?.color;
+    if (!words) return null;
+    trace(s, 'Extractor', `${extractorName(s)} read the colour as she wrote it: "${words}"`);
+    const c = COLOUR_WORDS[norm(words)];
+    trace(s, 'Database', c ? `"${words}" → catalog colour ${c} (Merchant colour list)` : `No catalog colour matches "${words}"`);
+    return c ?? { unknown: words };
+  }
+  const productFromRerank = (s, m) => {
+    trace(s, 'Search', `Catalog search shortlist → laya-ara-rag rerank picks "${m.rerank}" (a choice among real catalog products)`);
+    return Object.keys(PRODUCTS).find(k => PRODUCTS[k].name === m.rerank);
+  };
+  // Layer 2 rule: segmented popularity + Shopper Profile boost, in-stock only.
+  function suggest(s) {
+    const p = s.shopper;
+    const scored = VARIANTS.filter(v => inStock(s, v)).map(v => ({ v,
+      score: PRODUCTS[v.product].popularity + (p.prefSizes.includes(v.size) ? 0.5 : 0) + (p.prefGroups.includes(v.group) ? 0.4 : 0) }));
+    scored.sort((a, b) => b.score - a.score);
+    const seen = new Set(), out = [];
+    for (const x of scored) if (!seen.has(x.v.product) && out.length < 3) { seen.add(x.v.product); out.push(x); }
+    return out;
+  }
+  function churnRisk(p) {
+    if (!p.daysSinceLastOrder || !p.avgGapDays) return 0.5;
+    return Math.min(0.95, Math.max(0.05, 0.2 + 0.5 * (p.daysSinceLastOrder / p.avgGapDays - 1)));
+  }
+  const expectedValue = p => p.orders ? Math.round((p.spend / p.orders) * 2) : 200; // RFM-style rule until BG/NBD qualifies
+
+  function validateDetails(d) {
+    const v = {};
+    v.name = d.name && d.name.trim().length >= 3 ? 'ok' : 'missing';
+    const phone = d.phone ? toLatinDigits(d.phone).replace(/\D/g, '') : '';
+    v.phone = /^01[0125]\d{8}$/.test(phone) ? 'ok' : (d.phone ? 'invalid' : 'missing');
+    v.governorate = GOVERNORATES.includes(d.governorate) ? 'ok' : (d.governorate ? 'invalid' : 'missing');
+    v.address = d.address && d.address.length >= 8 ? 'ok' : 'missing';
+    return v;
+  }
+  const FIELD_AR = { name: 'الاسم', phone: 'رقم الموبايل', governorate: 'المحافظة', address: 'العنوان' };
+
+  function cartSlots(s) {
+    const items = s.cart.map(c => `${variantLabel(c)} (${egp(c.price)})`).join('، ');
+    const sub = s.cart.reduce((a, c) => a + c.price, 0);
+    const fee = FEE[s.details.governorate] ?? DEFAULT_FEE;
+    return { items, governorate: s.details.governorate, fee: egp(fee), total: egp(sub + fee), address: s.details.address, _total: sub + fee };
+  }
+
+  function goToSummaryOrAsk(s) {
+    const v = validateDetails(s.details);
+    s.validation = v;
+    for (const [k, r] of Object.entries(v)) trace(s, 'Validation', `${FIELD_AR[k]}: ${r === 'ok' ? 'valid' : r}${k === 'phone' && r === 'invalid' ? ' (Egyptian mobile = 11 digits starting 010/011/012/015)' : ''}${k === 'governorate' && r === 'ok' ? ' (in the 27-governorate list)' : ''}`);
+    const bad = Object.keys(v).filter(k => v[k] !== 'ok');
+    if (bad.length) {
+      s.stage = 'collecting_details';
+      return respond(s, 'ask_missing', { missing: bad.map(k => FIELD_AR[k]).join(' و') });
+    }
+    s.stage = 'confirming';
+    const sl = cartSlots(s);
+    trace(s, 'Database', `Total computed by code: items + delivery fee for ${s.details.governorate} = ${sl._total} EGP`);
+    respond(s, 'summary', sl);
+  }
+
+  function addToCart(s, v) {
+    s.cart = [v]; s.selected = v;
+    trace(s, 'Database', `Added ${v.sku} to the cart (stock ${s.stock[v.sku]})`);
+    if (s.shopper.saved) {
+      s.details = { ...s.shopper.saved };
+      trace(s, 'Layer2', 'Shopper Profile has delivery details from earlier orders → pre-filled; the summary asks her to confirm them');
+      return goToSummaryOrAsk(s);
+    }
+    s.stage = 'collecting_details';
+    respond(s, 'ask_details', {});
+  }
+
+  function handOff(s, reason) {
+    const p = s.shopper;
+    const value = expectedValue(p), risk = churnRisk(p);
+    const frustration = reason.frustration === 'angry' ? 2 : reason.frustration === 'annoyed' ? 1.5 : 1;
+    const priority = Math.round((value / 100) * frustration * risk * 10) / 10;
+    trace(s, 'Layer3', `Bot or Staff → Staff (${reason.why}). Queue priority = value ${value} × frustration ${frustration} × churn risk ${risk.toFixed(2)} → ${priority}`);
+    let offer = null;
+    if (reason.complaint) {
+      const amount = Math.min(OFFER.cap, OFFER.monthlyBudget - s.offers.spent);
+      const retained = value * risk * OFFER.effect;
+      const ratio = amount > 0 ? retained / amount : 0;
+      if (amount > 0 && ratio >= OFFER.minRatio) {
+        offer = amount; s.offers.spent += amount; s.offers.given.push({ amount, reason: 'complaint' });
+        trace(s, 'Layer3', `Offer rule: retained value ${Math.round(retained)} EGP ÷ Offer ${amount} = ${ratio.toFixed(2)} ≥ ${OFFER.minRatio} and budget allows → give ${amount} EGP (ADR-0004)`);
+      } else {
+        trace(s, 'Layer3', `Offer rule: retained value ${Math.round(retained)} EGP ÷ Offer ${amount} = ${ratio.toFixed(2)} < ${OFFER.minRatio} → no Offer`);
+      }
+    }
+    s.handoff = { reason: reason.why, priority, offer };
+    s.stage = 'with_staff';
+    offer ? respond(s, 'handoff_offer', { offer: egp(offer) }) : respond(s, 'handoff', {});
+  }
+
+  // ----- the reducer -----
+  function reduce(prev, action) {
+    const s = clone(prev);
+    s.trace = []; s.turn += 1;
+    const before = JSON.stringify({ stage: prev.stage, cart: prev.cart, details: prev.details, order: prev.order, handoff: prev.handoff, offers: prev.offers, shopper: prev.shopper, insights: prev.insights });
+
+    if (action.type === 'reset') return initialState(action.shopperKey ?? prev.shopperKey, action.extractor ?? prev.extractor);
+    if (action.type === 'set_extractor') { s.extractor = action.extractor; return s; }
+
+    if (action.type === 'courier') {
+      const o = s.order;
+      const allowed = { shipped: ['confirmed'], no_answer: ['shipped'], rescheduled: ['shipped'], delivered: ['shipped'], refused: ['shipped'] };
+      if (!o || !allowed[action.event].includes(o.status)) {
+        trace(s, 'Order', `REJECTED: Bosta "${action.event}" but the order is ${o ? o.status : 'not created'}; the order state machine only allows it after ${allowed[action.event].join('/')}`);
+        s.chat.push({ from: 'system', text: `Courier event "${action.event}" rejected by the order state machine` });
+        return mark(s, before);
+      }
+      trace(s, 'Courier', `Bosta webhook → ${action.event}${action.event === 'no_answer' ? ' (exceptionCode "customer not answering" → delivery_result no_answer)' : ''}`);
+      if (action.event === 'shipped') { o.status = 'shipped'; respond(s, 'shipped', { order_no: o.no }); }
+      if (action.event === 'no_answer') { o.attempts.push('no_answer'); respond(s, 'no_answer', {}); }
+      if (action.event === 'rescheduled') { o.attempts.push('rescheduled'); trace(s, 'Order', 'Delivery attempt recorded: rescheduled (no message needed)'); }
+      if (action.event === 'delivered') {
+        o.attempts.push('delivered'); o.status = 'delivered'; o.outcome = 'delivered'; o.cashCollected = o.total;
+        s.shopper.orders += 1; s.shopper.spend += o.total; s.shopper.daysSinceLastOrder = 0;
+        trace(s, 'Order', `Outcome derived: delivered and paid, ${o.total} EGP collected at the door; Shopper Profile rebuilt`);
+        respond(s, 'delivered', {});
+      }
+      if (action.event === 'refused') {
+        o.attempts.push('refused'); o.status = 'returned'; o.outcome = 'refused';
+        for (const c of s.cart) s.stock[c.sku] += 1;
+        s.shopper.refusals += 1;
+        trace(s, 'Order', 'Outcome derived: refused at the door; stock returned; refusal counted in the Shopper Profile');
+      }
+      s.stage = o.status === 'delivered' ? 'delivered' : s.stage;
+      return mark(s, before);
+    }
+
+    // ----- a Shopper message -----
+    const m = action.msg;
+    s.chat.push({ from: 'shopper', text: m.text, button: !!m.button });
+    if (s.handoff) {
+      trace(s, 'Layer3', 'Conversation is with Staff → the bot stays silent; Staff see this message in their queue');
+      return mark(s, before);
+    }
+    if (m.button) {
+      trace(s, 'Button', `Quick-reply tap "${m.text}" → its payload is exact, no model needed`);
+      if (m.button === 'colours') {
+        const vs = VARIANTS.filter(v => v.product === s.product && inStock(s, v));
+        const colours = [...new Set(vs.map(v => v.color))].join('، ');
+        trace(s, 'Database', `In-stock colours of ${PRODUCTS[s.product].name}: ${colours}`);
+        s.stage = 'offered';
+        respond(s, 'colours', { product: PRODUCTS[s.product].name, colours });
+      } else if (m.button === 'staff') {
+        handOff(s, { why: 'Shopper chose "talk to someone"', frustration: 'calm' });
+      }
+      return mark(s, before);
+    }
+
+    const L = m.laya;
+    for (const [q, a] of Object.entries(L)) trace(s, 'Laya', `${q}: ${a.option} (p=${a.p.toFixed(2)})${a.p < ABSTAIN_BELOW ? ' → ABSTAINS (below threshold)' : ''}`);
+    const intentSure = L.intent.p >= ABSTAIN_BELOW;
+
+    // Layer 3: bot or Staff
+    if (L.human_requested?.option === 'yes' && L.human_requested.p >= ABSTAIN_BELOW) return mark((handOff(s, { why: 'Shopper asked for a person', frustration: L.frustration?.option }), s), before);
+    if (intentSure && L.intent.option === 'complaint') return mark((handOff(s, { why: `complaint, ${L.frustration?.option}`, frustration: L.frustration?.option, complaint: true }), s), before);
+    if (!intentSure) {
+      if (s.clarifyAsked) return mark((handOff(s, { why: 'Laya unsure twice in a row', frustration: L.frustration?.option }), s), before);
+      s.clarifyAsked = true;
+      trace(s, 'Layer3', 'Laya abstained on intent → abstention is its own state: ask once with buttons (exact payloads), then Staff if still unsure');
+      respond(s, 'clarify', {}, { quick: [['أشوف ألوان تانية', 'colours'], ['أكلم حد من الفريق', 'staff']] });
+      return mark(s, before);
+    }
+    s.clarifyAsked = false;
+
+    switch (L.intent.option) {
+      case 'availability_check': {
+        const code = productFromRerank(s, m);
+        s.product = code;
+        const colour = resolveColour(s, m);
+        if (colour?.unknown) {
+          const asked = `${PRODUCTS[code].name} ${colour.unknown}${L.size ? ` مقاس ${L.size.option}` : ''}`;
+          s.insights.push({ signal: 'unmet_demand', what: `${asked} (her words)` });
+          trace(s, 'Database', `Chat Insight "unmet_demand" keeps her exact words "${colour.unknown}"; Laya could never have, since it only picks from listed options`);
+          s.alternatives = VARIANTS.filter(x => x.product === code && inStock(s, x));
+          s.stage = 'offered_alternatives';
+          respond(s, 'avail_no', { item: asked, alts: s.alternatives.map(x => `${x.color} مقاس ${x.size} (${egp(x.price)})`).join('، ') }, { llmSlip: m.llmSlip });
+          break;
+        }
+        const v = find(s, code, L.size?.option, colour);
+        trace(s, 'Database', `Variant ${v.sku}: stock ${s.stock[v.sku]}, price ${v.price} EGP`);
+        if (inStock(s, v)) {
+          s.selected = v; s.stage = 'offered';
+          respond(s, 'avail_yes', { item: variantLabel(v), price: egp(v.price) }, { llmSlip: m.llmSlip });
+        } else {
+          s.insights.push({ signal: 'unmet_demand', what: v.sku });
+          trace(s, 'Database', `Sold out → Chat Insight "unmet_demand" for ${v.sku}`);
+          s.alternatives = VARIANTS.filter(x => x.product === code && inStock(s, x));
+          s.stage = 'offered_alternatives';
+          respond(s, 'avail_no', { item: variantLabel(v), alts: s.alternatives.map(x => `${x.color} مقاس ${x.size} (${egp(x.price)})`).join('، ') }, { llmSlip: m.llmSlip });
+        }
+        break;
+      }
+      case 'product_search': {
+        const top = suggest(s);
+        trace(s, 'Layer2', `Suggestions = segmented popularity + Shopper Profile (sizes ${s.shopper.prefSizes.join(',') || '—'}, colours ${s.shopper.prefGroups.join(',') || '—'}), in stock only: ${top.map(x => `${x.v.sku} (${x.score.toFixed(2)})`).join(', ')}`);
+        s.suggestions = top.map(x => x.v); s.stage = 'browsing';
+        respond(s, 'suggestions', { suggestions: top.map(x => `${variantLabel(x.v)} (${egp(x.v.price)})`).join('، ') });
+        break;
+      }
+      case 'place_order': {
+        if (s.stage === 'confirming') {
+          const v = validateDetails(s.details);
+          if (Object.values(v).some(r => r !== 'ok')) { trace(s, 'Order', 'Cannot confirm: details incomplete'); goToSummaryOrAsk(s); break; }
+          const sl = cartSlots(s);
+          for (const c of s.cart) s.stock[c.sku] -= 1;
+          s.order = { no: '#1042', status: 'confirmed', outcome: 'pending', total: sl._total, attempts: [], details: { ...s.details } };
+          trace(s, 'Order', `Order #1042 confirmed; stock movement −1 for ${s.cart.map(c => c.sku).join(', ')}; Bosta shipment requested`);
+          s.stage = 'awaiting_courier';
+          respond(s, 'confirmed', { order_no: '#1042' });
+          break;
+        }
+        let v = null;
+        const colour = resolveColour(s, m);
+        if (m.rerank || L.size || colour) {
+          const code = m.rerank ? productFromRerank(s, m) : s.product;
+          s.product = code;
+          v = colour?.unknown ? null : find(s, code, L.size?.option, colour);
+          if (v) trace(s, 'Database', `Resolved to ${v.sku} (stock ${s.stock[v.sku]})`);
+        } else v = s.selected;
+        if (!v || !inStock(s, v)) { trace(s, 'Database', 'Nothing in stock is selected yet'); respond(s, 'clarify', {}, { quick: [['أشوف ألوان تانية', 'colours'], ['أكلم حد من الفريق', 'staff']] }); break; }
+        addToCart(s, v);
+        break;
+      }
+      case 'give_details': {
+        const ex = m.extract[s.extractor];
+        trace(s, 'Extractor', `${extractorName(s)} read: ${JSON.stringify(ex)}`);
+        for (const [k, val] of Object.entries(ex)) if (val) s.details[k] = val;
+        if (!GOVERNORATES.includes(s.details.governorate)) {
+          const hay = `${s.details.governorate || ''} ${s.details.address || ''}`;
+          const city = Object.keys(CITY_TO_GOV).find(c => hay.includes(c));
+          if (city) { s.details.governorate = CITY_TO_GOV[city]; trace(s, 'Validation', `"${city}" is a city → governorate ${CITY_TO_GOV[city]} (admin-divisions list)`); }
+        }
+        goToSummaryOrAsk(s);
+        break;
+      }
+      case 'order_status': {
+        trace(s, 'Database', s.order ? `Order ${s.order.no} status: ${s.order.status}` : 'No open order');
+        s.order ? respond(s, 'status', { order_no: s.order.no, status: STATUS_AR[s.order.status] }) : respond(s, 'no_order', {});
+        break;
+      }
+      default:
+        handOff(s, { why: `intent "${L.intent.option}" has no bot path`, frustration: L.frustration?.option });
+    }
+    return mark(s, before);
+  }
+
+  function mark(s, before) {
+    const after = { stage: s.stage, cart: s.cart, details: s.details, order: s.order, handoff: s.handoff, offers: s.offers, shopper: s.shopper, insights: s.insights };
+    const b = JSON.parse(before);
+    s.changed = Object.keys(after).filter(k => JSON.stringify(after[k]) !== JSON.stringify(b[k]));
+    return s;
+  }
+
+  return { initialState, reduce, PRODUCTS, OFFER, egp };
+})();
+</script>
+
+<!-- ===== Page shell (throwaway) ===== -->
+<script>
+const lay = (o, p) => ({ option: o, p });
+const MSG = {
+  askBlackM: { label: 'Asks: black linen dress, size M?', text: 'السلام عليكم، عندكو الفستان الكتان الاسود مقاس ميديم؟', rerank: 'فستان ميدي كتان',
+    laya: { intent: lay('availability_check', .93), size: lay('M', .95), frustration: lay('calm', .92), human_requested: lay('no', .98) },
+    extract: { llm: { color: 'الاسود' }, nuextract: { color: 'الاسود' } } },
+  askBlackMSlip: { label: 'Asks: black dress M (LLM invents a discount)', text: 'السلام عليكم، عندكو الفستان الكتان الاسود مقاس ميديم؟', llmSlip: true, rerank: 'فستان ميدي كتان',
+    laya: { intent: lay('availability_check', .93), size: lay('M', .95), frustration: lay('calm', .92), human_requested: lay('no', .98) },
+    extract: { llm: { color: 'الاسود' }, nuextract: { color: 'الاسود' } } },
+  askBlackL: { label: 'Asks: black dress, size L (sold out)', text: 'عايزة الفستان الاسود لارج', rerank: 'فستان ميدي كتان',
+    laya: { intent: lay('availability_check', .9), size: lay('L', .93), frustration: lay('calm', .9), human_requested: lay('no', .97) },
+    extract: { llm: { color: 'الاسود' }, nuextract: { color: 'الاسود' } } },
+  askBurgundy: { label: 'Asks: the dress in burgundy (not in catalog)', text: 'عندكو الفستان الكتان ده نبيتي ميديم؟', rerank: 'فستان ميدي كتان',
+    laya: { intent: lay('availability_check', .91), size: lay('M', .94), frustration: lay('calm', .93), human_requested: lay('no', .98) },
+    extract: { llm: { color: 'نبيتي' }, nuextract: { color: 'نبيتي' } } },
+  wantIt: { label: 'Says: OK, I want it', text: 'تمام عايزاه',
+    laya: { intent: lay('place_order', .88), frustration: lay('calm', .93), human_requested: lay('no', .98) } },
+  takeBeigeM: { label: 'Says: I\'ll take the beige M', text: 'خلاص هاخد البيج ميديم',
+    laya: { intent: lay('place_order', .9), size: lay('M', .94), frustration: lay('calm', .9), human_requested: lay('no', .98) },
+    extract: { llm: { color: 'البيج' }, nuextract: { color: 'البيج' } } },
+  browse: { label: 'Asks: something nice to go out in', text: 'عايزة حاجة حلوة للخروج',
+    laya: { intent: lay('product_search', .84), frustration: lay('calm', .95), human_requested: lay('no', .98) } },
+  pickBlackDress: { label: 'Picks: the black dress, M', text: 'هاخد الفستان الاسود ميديم', rerank: 'فستان ميدي كتان',
+    laya: { intent: lay('place_order', .89), size: lay('M', .93), frustration: lay('calm', .94), human_requested: lay('no', .98) },
+    extract: { llm: { color: 'الاسود' }, nuextract: { color: 'الاسود' } } },
+  details: { label: 'Sends details (all in one message)', text: 'منى أحمد - 01012345678 - الجيزة، الدقي ١٢ شارع التحرير الدور التالت',
+    laya: { intent: lay('give_details', .95), frustration: lay('calm', .95), human_requested: lay('no', .99) },
+    extract: { llm: { name: 'منى أحمد', phone: '01012345678', governorate: 'الجيزة', address: 'الدقي، ١٢ شارع التحرير، الدور التالت' },
+               nuextract: { name: 'منى أحمد', phone: '01012345678', governorate: 'الجيزة', address: '١٢ شارع التحرير' } } },
+  messyDetails: { label: 'Sends messy details (bad phone, city not governorate)', text: 'اسمي سارة محمود، 0101234567، المنصوره شارع الجمهوريه عمارة ٥',
+    laya: { intent: lay('give_details', .93), frustration: lay('calm', .93), human_requested: lay('no', .99) },
+    extract: { llm: { name: 'سارة محمود', phone: '0101234567', governorate: 'المنصوره', address: 'شارع الجمهوريه عمارة ٥' },
+               nuextract: { name: 'سارة محمود', phone: '0101234567', governorate: null, address: 'المنصوره شارع الجمهوريه عمارة ٥' } } },
+  fixPhone: { label: 'Re-sends the phone number', text: '01012345670',
+    laya: { intent: lay('give_details', .97), frustration: lay('calm', .9), human_requested: lay('no', .99) },
+    extract: { llm: { name: null, phone: '01012345670', governorate: null, address: null }, nuextract: { name: null, phone: '01012345670', governorate: null, address: null } } },
+  confirm: { label: 'Confirms the order', text: 'ايوه اكدي الطلب',
+    laya: { intent: lay('place_order', .94), frustration: lay('calm', .95), human_requested: lay('no', .99) } },
+  where: { label: 'Asks: where is my order?', text: 'الطلب بتاعي فين؟',
+    laya: { intent: lay('order_status', .96), frustration: lay('calm', .8), human_requested: lay('no', .97) } },
+  franco: { label: 'Franco-Arabic: "same dress, other colour"', text: '3ayza el fostan da bas b lon tany',
+    laya: { intent: lay('availability_check', .41), frustration: lay('calm', .7), human_requested: lay('no', .9) } },
+  tapColours: { label: 'Taps button: see other colours', text: 'أشوف ألوان تانية', button: 'colours' },
+  tapStaff: { label: 'Taps button: talk to someone', text: 'أكلم حد من الفريق', button: 'staff' },
+  complaint: { label: 'Angry complaint', text: 'الفستان وصل مقطوع من الجنب وبقالي يومين بكلمكم ومحدش بيرد!!',
+    laya: { intent: lay('complaint', .95), frustration: lay('angry', .9), human_requested: lay('no', .62) } },
+  human: { label: 'Asks for a person', text: 'لو سمحت عايزة أكلم حد',
+    laya: { intent: lay('other', .7), frustration: lay('annoyed', .66), human_requested: lay('yes', .94) } },
+};
+const COURIER = { shipped: 'Bosta: shipped', no_answer: 'Bosta: courier couldn\'t reach her', rescheduled: 'Bosta: rescheduled', delivered: 'Bosta: delivered & paid', refused: 'Bosta: refused at the door' };
+
+const SCENARIOS = [
+  { name: '1 · Item in mind → paid delivery', shopper: 'new',
+    desc: 'A new Shopper asks for a specific item. Laya reads intent and size (closed lists), the reranker picks the dress from the catalog shortlist, the extractor copies her colour word "الاسود" and code maps it to the catalog colour; the database answers availability and price. She orders, sends her details in one message, confirms, and Bosta delivers. Watch the LLM only ever reword.',
+    steps: ['askBlackM', 'wantIt', 'details', 'confirm', 'c:shipped', 'where', 'c:delivered'] },
+  { name: '2 · Sold out → alternative', shopper: 'new',
+    desc: 'Black in L is sold out (stock 0 in the real seed). Code records unmet demand and offers what is in stock from the same dress; Laya picks size M, the extractor copies "البيج", and code maps it to the catalog colour بيج.',
+    steps: ['askBlackL', 'takeBeigeM', 'details', 'confirm'] },
+  { name: '3 · Returning Shopper browses', shopper: 'returning',
+    desc: 'سارة has bought 4 times, likes size M and dark colours. Suggestions come from the Layer 2 rule (popularity + her profile). Her saved delivery details skip straight to the summary.',
+    steps: ['browse', 'pickBlackDress', 'confirm', 'c:shipped', 'c:delivered'] },
+  { name: '4 · Messy order details', shopper: 'new',
+    desc: 'The phone has 10 digits and she wrote a city, not a governorate. Validation catches the phone, finds that the city المنصورة belongs to the governorate الدقهلية, then asks only for what is wrong. Switch the extractor in Free play and replay: both reach the same order.',
+    steps: ['askBlackM', 'wantIt', 'messyDetails', 'fixPhone', 'confirm'] },
+  { name: '5 · LLM invents a discount', shopper: 'new',
+    desc: 'The LLM adds "10% off today only". The reply check sees a number outside the locked slots, blocks the wording, and sends the plain template. The Shopper never sees the hallucination; no handoff needed.',
+    steps: ['askBlackMSlip'] },
+  { name: '6 · Laya is unsure (Franco-Arabic)', shopper: 'new',
+    desc: 'After asking about the dress, she writes in Franco-Arabic. Laya abstains (p 0.41 < 0.60). Instead of guessing, the bot asks once with buttons, whose payloads need no model.',
+    steps: ['askBlackM', 'franco', 'tapColours', 'takeBeigeM'] },
+  { name: '7 · Angry complaint, valued Shopper', shopper: 'returning',
+    desc: 'A complaint goes to Staff with a queue priority. Layer 3 checks the Offer rule against the monthly budget and gives 100 EGP because she is valuable and drifting away. The bot then stays silent while Staff own the chat.',
+    steps: ['complaint', 'where'] },
+  { name: '8 · Same complaint, new Shopper', shopper: 'new',
+    desc: 'Same message from a Shopper with no history: still handed to Staff, but the Offer rule says no Offer (low expected retained value).',
+    steps: ['complaint'] },
+  { name: '9 · Courier events, including an illegal one', shopper: 'new',
+    desc: 'A "delivered" webhook arrives before any order exists and is rejected by the order state machine. Later: shipped → courier couldn\'t reach her → rescheduled → delivered & paid.',
+    steps: ['askBlackM', 'wantIt', 'c:delivered', 'details', 'confirm', 'c:shipped', 'c:no_answer', 'c:rescheduled', 'c:delivered'] },
+  { name: '10 · Colour not in the catalog', shopper: 'new',
+    desc: 'She asks for burgundy (نبيتي), which this Merchant doesn\'t stock. Laya could only have picked black or beige; the extractor keeps her exact word, so unmet demand records "burgundy" for the Owner, and she is offered what exists.',
+    steps: ['askBurgundy', 'takeBeigeM', 'details', 'confirm'] },
+];
+
+let state = Flow.initialState('new', 'llm');
+let active = null, stepIdx = 0;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const label = key => key.startsWith('c:') ? COURIER[key.slice(2)] : `Shopper: ${MSG[key].label}`;
+
+function dispatch(key) {
+  state = key.startsWith('c:') ? Flow.reduce(state, { type: 'courier', event: key.slice(2) }) : Flow.reduce(state, { type: 'shopper', msg: MSG[key] });
+  render();
+}
+
+function renderChat() {
+  $('chat').innerHTML = state.chat.map(m => {
+    if (m.from === 'system') return `<div class="msg sys">${esc(m.text)}</div>`;
+    if (m.from === 'shopper') return `<div class="msg in"><div class="who">Shopper${m.button ? ' (button tap)' : ''}</div>${esc(m.text)}</div>`;
+    const b = m.build;
+    const quick = m.quick ? `<div class="row" style="margin-top:6px">${m.quick.map(([t]) => `<span class="badge b-Button">${esc(t)}</span>`).join('')}</div>` : '';
+    const slots = Object.entries(b.slots).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `{${k}} = ${v}`).join('\n') || '(no slots)';
+    return `<div class="msg out"><div class="who">Daberha ${b.usedLLM ? '· LLM wording' : '· <span class="bad">plain template (LLM blocked)</span>'}</div>${esc(m.text)}${quick}
+      <details><summary>How this reply was built</summary>
+        Template (always valid):<pre>${esc(b.template)}</pre>
+        Slots, filled by code from the database:<pre>${esc(slots)}</pre>
+        LLM draft (it sees slot names, not values):<pre>${esc(b.llmDraft)}</pre>
+        Reply check: <span class="${b.check.ok ? 'ok' : 'bad'}">${esc(b.check.why)}</span>
+      </details></div>`;
+  }).join('');
+  $('chat').scrollTop = $('chat').scrollHeight;
+}
+
+function renderTrace() {
+  const names = { Laya: 'Laya', Search: 'Search + rerank', Database: 'Database', Extractor: 'Extractor', Validation: 'Code validation', Layer2: 'Layer 2', Layer3: 'Layer 3', LLM: 'LLM (wording)', Check: 'Reply check', Courier: 'Courier', Order: 'Order rules', Button: 'Button' };
+  $('trace').innerHTML = state.trace.length
+    ? state.trace.map(t => `<tr><td><span class="badge b-${t.who}">${names[t.who]}</span></td><td class="ar">${esc(t.what)}</td></tr>`).join('')
+    : '<tr><td class="note">Nothing yet. Pick a walkthrough or a Free-play button.</td></tr>';
+}
+
+function renderState() {
+  const s = state, ch = k => s.changed.includes(k) ? ' class="changed"' : '';
+  const STAGE = { new: 'New conversation', offered: 'Item offered', offered_alternatives: 'Alternatives offered', browsing: 'Browsing suggestions', collecting_details: 'Collecting delivery details', confirming: 'Waiting for her confirmation', awaiting_courier: 'Order confirmed, waiting for courier', delivered: 'Delivered & paid', with_staff: 'With Staff (bot silent)' };
+  const v = s.validation, mark = k => v[k] ? (v[k] === 'ok' ? ' <span class="ok">✓</span>' : ` <span class="bad">✗ ${v[k]}</span>`) : '';
+  const d = s.details, p = s.shopper, o = s.order;
+  $('state').innerHTML = `<dl>
+    <dt>Stage</dt><dd${ch('stage')}>${STAGE[s.stage] || s.stage}</dd>
+    <dt>Cart</dt><dd${ch('cart')} class="ar">${s.cart.map(c => `${esc(c.sku)} · ${Flow.egp(c.price)}`).join('<br>') || '—'}</dd>
+    <dt>Details</dt><dd${ch('details')} class="ar">الاسم: ${esc(d.name ?? '—')}${mark('name')}<br>الموبايل: ${esc(d.phone ?? '—')}${mark('phone')}<br>المحافظة: ${esc(d.governorate ?? '—')}${mark('governorate')}<br>العنوان: ${esc(d.address ?? '—')}${mark('address')}</dd>
+    <dt>Order</dt><dd${ch('order')}>${o ? `${o.no} · ${o.status} · outcome ${o.outcome} · total ${o.total} EGP${o.cashCollected ? ` · ${o.cashCollected} EGP collected` : ''}<br>attempts: ${o.attempts.join(' → ') || '—'}` : '—'}</dd>
+    <dt>Handoff</dt><dd${ch('handoff')}>${s.handoff ? `${esc(s.handoff.reason)} · priority ${s.handoff.priority}${s.handoff.offer ? ` · Offer ${s.handoff.offer} EGP` : ''}` : '—'}</dd>
+    <dt>Offer budget</dt><dd${ch('offers')}>${s.offers.spent} / ${Flow.OFFER.monthlyBudget} EGP spent this month (cap ${Flow.OFFER.cap} per Offer)</dd>
+    <dt>Chat Insights</dt><dd${ch('insights')} class="ar">${s.insights.map(i => `${i.signal}: ${esc(i.what)}`).join('<br>') || '—'}</dd>
+    <dt>Shopper Profile</dt><dd${ch('shopper')}>${p.label}: ${p.orders} orders · ${p.spend} EGP spent · sizes ${p.prefSizes.join(',') || '—'} · colours ${p.prefGroups.join(',') || '—'} · refusals ${p.refusals}${p.daysSinceLastOrder != null ? ` · last order ${p.daysSinceLastOrder} days ago` : ''}</dd>
+    <dt>Extractor</dt><dd>${s.extractor === 'llm' ? 'LLM structured output' : 'NuExtract'}</dd>
+  </dl><p class="note">Highlighted rows changed in the last step.</p>`;
+}
+
+function renderScenario() {
+  $('tabs').innerHTML = SCENARIOS.map((sc, i) => `<button class="tab${active === i ? ' on' : ''}" data-i="${i}">${esc(sc.name)}</button>`).join('');
+  if (active === null) { $('scenario').innerHTML = '<p class="note">Pick a walkthrough. Each one resets the conversation first.</p>'; return; }
+  const sc = SCENARIOS[active];
+  $('scenario').innerHTML = `<p>${esc(sc.desc)}</p><div class="steps">${sc.steps.map((k, i) =>
+    `<button class="step${i < stepIdx ? ' done' : ''}" data-step="${i}" ${i !== stepIdx ? 'disabled' : ''}>${i + 1}. ${esc(label(k))}</button>`).join('')}</div>`;
+}
+
+function renderFree() {
+  const groups = {
+    'Shopper asks': ['askBlackM', 'askBlackL', 'askBurgundy', 'browse', 'where', 'franco', 'human', 'complaint', 'askBlackMSlip'],
+    'Shopper orders': ['wantIt', 'takeBeigeM', 'pickBlackDress', 'details', 'messyDetails', 'fixPhone', 'confirm'],
+    'Shopper taps a button': ['tapColours', 'tapStaff'],
+    'Courier (Bosta webhook)': Object.keys(COURIER).map(k => 'c:' + k),
+  };
+  $('free').innerHTML = Object.entries(groups).map(([g, keys]) => `<div class="group"><b>${g}</b><div class="row">${keys.map(k =>
+    `<button class="act" data-free="${k}">${esc(k.startsWith('c:') ? COURIER[k.slice(2)] : MSG[k].label)}</button>`).join('')}</div></div>`).join('');
+}
+
+function render() { renderChat(); renderTrace(); renderState(); renderScenario(); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.i !== undefined) {
+    active = +t.dataset.i; stepIdx = 0;
+    const sc = SCENARIOS[active];
+    $('shopperSel').value = sc.shopper;
+    state = Flow.reduce(state, { type: 'reset', shopperKey: sc.shopper });
+    render();
+  } else if (t.dataset.step !== undefined) {
+    dispatch(SCENARIOS[active].steps[stepIdx]); stepIdx += 1; renderScenario();
+  } else if (t.dataset.free) {
+    dispatch(t.dataset.free);
+  } else if (t.id === 'resetBtn') {
+    active = null; state = Flow.reduce(state, { type: 'reset', shopperKey: $('shopperSel').value }); render();
+  }
+});
+$('shopperSel').addEventListener('change', e => { active = null; state = Flow.reduce(state, { type: 'reset', shopperKey: e.target.value }); render(); });
+$('extractorSel').addEventListener('change', e => { state = Flow.reduce(state, { type: 'set_extractor', extractor: e.target.value }); render(); });
+renderFree(); render();
+</script>
+</body>
+</html>
