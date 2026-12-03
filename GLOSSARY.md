@@ -34,6 +34,10 @@ _Avoid_: customer profile, user profile
 Everything between a Shopper and a Merchant from her first message until every order it produced is received, rejected or cancelled, typically 2–4 days. Without an order, it ends after 7 days of her silence: as abandoned if she showed buying intent, otherwise as non-buying. Messages about an order she already received start a new Conversation linked to that order.
 _Avoid_: chat, session, thread
 
+**Buying intent**:
+A Shopper message that searches for products, asks about an item, places an order or gives order details. A Conversation without an order closes as abandoned if any of its messages showed buying intent.
+_Avoid_: purchase intent, lead
+
 **Rejected**:
 An order the Shopper doesn't receive because she refused it at the door or never answered the courier. Saying no to a suggestion during a Conversation is not a rejection.
 _Avoid_: refused (on its own), failed delivery
