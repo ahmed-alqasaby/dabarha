@@ -125,6 +125,8 @@ Unchanged:
 
 ## 6. Shopper conversation (hybrid)
 
+> **Superseded in part by [ADR-0005](adr/0005-code-decides-llm-rewords.md):** tier 1 is no longer a tool-calling LLM. Code and Laya choose every step from the database, an extractor reads open-ended values, and the LLM only rewords a template with locked slots.
+
 ```mermaid
 flowchart LR
   M[message.received] --> T{voice?}
