@@ -1,0 +1,19 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: daberha
+      POSTGRES_PASSWORD: daberha
+      POSTGRES_DB: daberha
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:ro # runs 001_schema.sql, 002_seed.sql on first start
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U daberha -d daberha"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  pgdata:
