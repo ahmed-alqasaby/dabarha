@@ -21,12 +21,26 @@ People at a Merchant who handle handed-off conversations and orders.
 _Avoid_: agent, user, operator
 
 **Shopper**:
-A person who messages a Merchant on Instagram or WhatsApp and places orders.
+A person who messages a Merchant on Instagram or WhatsApp and places orders. The same person on both channels is one Shopper once a phone number links them.
 _Avoid_: customer, user, client
 
 **Shopper Profile**:
 What Daberha knows about one Shopper at one Merchant: their history (conversations, orders, deliveries, payments) and the estimates drawn from it (preferences, value, risk of leaving). It shapes how Daberha talks to and treats that Shopper.
 _Avoid_: customer profile, user profile
+
+## Shopper journey
+
+**Conversation**:
+Everything between a Shopper and a Merchant from her first message until every order it produced is received, rejected or cancelled, typically 2–4 days. Without an order, it ends after 7 days of her silence: as abandoned if she showed buying intent, otherwise as non-buying. Messages about an order she already received start a new Conversation linked to that order.
+_Avoid_: chat, session, thread
+
+**Rejected**:
+An order the Shopper doesn't receive because she refused it at the door or never answered the courier. Saying no to a suggestion during a Conversation is not a rejection.
+_Avoid_: refused (on its own), failed delivery
+
+**Exchange**:
+A return in which the Shopper takes a different variant instead. It creates a new order linked to the returned one and is not a lost sale.
+_Avoid_: swap, replacement
 
 ## Decisions
 
