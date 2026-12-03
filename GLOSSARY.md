@@ -24,6 +24,10 @@ _Avoid_: agent, user, operator
 A person who messages a Merchant on Instagram or WhatsApp and places orders.
 _Avoid_: customer, user, client
 
+**Shopper Profile**:
+What Daberha knows about one Shopper at one Merchant: their history (conversations, orders, deliveries, payments) and the estimates drawn from it (preferences, value, risk of leaving). It shapes how Daberha talks to and treats that Shopper.
+_Avoid_: customer profile, user profile
+
 ## Decisions
 
 **Recommendation**:
@@ -49,3 +53,7 @@ _Avoid_: signal, chat analytics
 **Purchase Order**:
 A restock order to a supplier, created only when the Owner approves a replenishment Recommendation.
 _Avoid_: reorder, PO request
+
+**Offer**:
+A discount or compensation Daberha gives a Shopper on its own, paid from the Merchant's monthly offer budget, which the Owner sets as a Policy.
+_Avoid_: promo, voucher, compensation (as a separate term)
